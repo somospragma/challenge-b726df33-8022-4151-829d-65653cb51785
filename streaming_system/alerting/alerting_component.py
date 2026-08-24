@@ -1,4 +1,5 @@
 from kafka import KafkaConsumer
+import json
 
 class AlertingComponent:
     def __init__(self):
