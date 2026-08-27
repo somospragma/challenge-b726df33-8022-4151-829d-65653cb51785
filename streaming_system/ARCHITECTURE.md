@@ -1,6 +1,96 @@
 # Arquitectura del Sistema de Streaming - Detección de Fraude en Tiempo Real
 
-## Diagrama de Arquitectura
+## Diagrama de Arquitectura (Mermaid)
+
+```mermaid
+flowchart LR
+    %% Fuentes de datos
+    subgraph Sources["Data Sources"]
+        POS["POS Terminal"]
+        WEB["Plataforma Online"]
+        TRF["Transferencias"]
+    end
+
+    %% Kafka Topics
+    subgraph Kafka["Apache Kafka"]
+        T1[("Topic: transactions")]
+        T2[("Topic: suspicious_transactions")]
+        DLQ[("Topic: dlq_transactions")]
+    end
+
+    %% Componentes del pipeline
+    subgraph Pipeline["Stream Processing Pipeline"]
+        ING["Ingestion Component\n─────────────────\n• Validación de esquema\n• Deserialización JSON\n• Commit manual offsets"]
+        PROC["Processing Component\n─────────────────\n• 5 Reglas de fraude\n• Risk Score (0-100)\n• Enriquecimiento"]
+        ALERT["Alerting Component\n─────────────────\n• Deduplicación (TTL 5min)\n• Priorización\n• Notificaciones"]
+    end
+
+    %% Salidas
+    subgraph Actions["Acciones"]
+        BLOCK["CRITICAL\nBloquear transacción"]
+        REVIEW["HIGH\nRevisión manual"]
+        MONITOR["MEDIUM\nMonitorear 24h"]
+    end
+
+    %% Flujo principal
+    POS --> T1
+    WEB --> T1
+    TRF --> T1
+    T1 --> ING
+    ING -->|"válida"| PROC
+    ING -->|"inválida"| DLQ
+    PROC -->|"risk >= 50"| T2
+    T2 --> ALERT
+    ALERT --> BLOCK
+    ALERT --> REVIEW
+    ALERT --> MONITOR
+
+    %% Estilos
+    style Sources fill:#e1f5fe,stroke:#0288d1
+    style Kafka fill:#fff3e0,stroke:#f57c00
+    style Pipeline fill:#e8f5e9,stroke:#388e3c
+    style Actions fill:#fce4ec,stroke:#c62828
+    style DLQ fill:#ffebee,stroke:#d32f2f
+```
+
+## Diagrama de Flujo de Detección de Fraude
+
+```mermaid
+flowchart TD
+    START["Transacción recibida"] --> VALID{"¿JSON válido?\n¿Campos completos?"}
+    VALID -->|"No"| DLQ["Dead Letter Queue\n(dlq_transactions)"]
+    VALID -->|"Sí"| R1
+
+    subgraph Rules["Evaluación de Reglas de Fraude"]
+        R1{"Regla 1\namount > $10,000?"} -->|"+40"| SCORE
+        R1 -->|"No"| R2
+        R2{"Regla 2\n>5 txn/min\nmismo usuario?"} -->|"+30"| SCORE
+        R2 -->|"No"| R3
+        R3{"Regla 3\nHora entre\n01:00-05:00?"} -->|"+15"| SCORE
+        R3 -->|"No"| R4
+        R4{"Regla 4\nCambio de\npaís?"} -->|"+35"| SCORE
+        R4 -->|"No"| R5
+        R5{"Regla 5\nMúltiplo $1000\ny > $5000?"} -->|"+10"| SCORE
+        R5 -->|"No"| SCORE
+    end
+
+    SCORE["Calcular\nrisk_score total"] --> THRESHOLD{"risk_score >= 50?"}
+    THRESHOLD -->|"No"| OK["Transacción OK\n(log y descarta)"]
+    THRESHOLD -->|"Sí"| PRIORITY
+
+    subgraph Alert["Clasificación de Alerta"]
+        PRIORITY{"Prioridad"} -->|">= 80"| CRIT["CRITICAL\nBloquear inmediatamente"]
+        PRIORITY -->|">= 65"| HIGH["HIGH\nRetener para revisión"]
+        PRIORITY -->|">= 50"| MED["MEDIUM\nMonitorear usuario"]
+    end
+
+    style Rules fill:#fff8e1,stroke:#f9a825
+    style Alert fill:#fce4ec,stroke:#c62828
+    style DLQ fill:#ffebee,stroke:#d32f2f
+    style OK fill:#e8f5e9,stroke:#388e3c
+```
+
+## Diagrama de Arquitectura (ASCII)
 
 ```
 ┌─────────────────┐     ┌─────────────────────┐     ┌─────────────────────┐     ┌──────────────────┐

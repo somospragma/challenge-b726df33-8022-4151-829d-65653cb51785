@@ -1,124 +1,180 @@
-# Implementación de un sistema de procesamiento de datos en streaming
+# Sistema de Streaming - Detección de Fraude en Tiempo Real
 
-El equipo de datos de una compañía fintech necesita un sistema que procese en tiempo real los datos de transacciones financieras. El sistema debe ser capaz de manejar grandes volúmenes de datos, filtrar transacciones sospechosas de fraude y generar alertas en tiempo real. El procesamiento debe ser eficiente y escalable para manejar picos de tráfico.
+Sistema de procesamiento de datos en streaming para una compañía fintech que detecta transacciones fraudulentas en tiempo real usando Apache Kafka.
 
-## Informacion General
+## Arquitectura
 
-| Campo | Valor |
-|-------|-------|
-| **Tema** | Procesamiento de datos en Streaming |
-| **Nivel** | advanced-l3 |
-| **Tipo** | practical |
-| **Tiempo estimado** | 4-6 horas |
+```
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│   Sources   │────▶│  Ingestion  │────▶│ Processing  │────▶│  Alerting   │
+│  (POS/Web)  │     │ (Validación)│     │(5 Reglas)   │     │(Priorización│
+└─────────────┘     └──────┬──────┘     └─────────────┘     └─────────────┘
+                           │
+                           ▼
+                    ┌─────────────┐
+                    │     DLQ     │
+                    │(Msg inválidos)│
+                    └─────────────┘
+```
 
-## Fases del Reto
+## Requisitos
 
-### Fase 0: Configuración del Proyecto
+- Python 3.10+
+- pip
+- Apache Kafka (solo para modo producción; la demo funciona sin Kafka)
 
-**Objetivo:** Obtener el proyecto base funcional enviando el Código Base a un asistente de IA, que lo analizará, corregirá errores y generará un ZIP listo para usar.
+## Instalación
 
-**Tiempo estimado:** 15-30 minutos
+```bash
+# Clonar el repositorio
+git clone <repo-url>
+cd challenge-b726df33-8022-4151-829d-65653cb51785
 
-**Instrucciones:**
+# Instalar dependencias
+pip install -r requirements.txt
+```
 
-- Asegúrate de tener instalado para ejecutar el proyecto: Python 3.10+, pip, VS Code o similar.
-- Copia todo el contenido del campo **Código Base** de este reto — incluyendo el texto de instrucciones que aparece al inicio.
-- Abre un asistente de IA (Claude en claude.ai, ChatGPT o Gemini — se recomienda Claude), pega el contenido copiado en el chat y envíalo.
-- El asistente analizará los archivos, corregirá errores y generará un archivo ZIP descargable. Descárgalo y extráelo en la carpeta donde quieras trabajar.
-- Ejecuta `pip install -r requirements.txt` y luego arranca el proyecto. Si no hay errores, estás listo.
+## Ejecución
 
-**Entregable:** El proyecto compila/arranca sin errores.
+### Modo Demo (sin Kafka)
 
-<details>
-<summary>Pistas de conocimiento</summary>
+Simula el pipeline completo con transacciones de prueba. No requiere infraestructura externa.
 
-- Copia el Código Base completo incluyendo el texto de instrucciones al inicio — esas instrucciones le indican al asistente exactamente qué hacer con los archivos.
-- Si el asistente no genera el ZIP automáticamente al terminar el análisis, escríbele: "genera el ZIP ahora".
-- Si el proyecto tiene errores al arrancar, comparte el mensaje de error con el mismo asistente para que lo corrija.
+```bash
+python -m streaming_system.main --demo
+```
 
-</details>
+Salida esperada:
+- Procesamiento de 8 transacciones con diferentes perfiles de riesgo.
+- Alertas generadas para transacciones sospechosas.
+- Deduplicación de transacciones repetidas.
+- Rechazo de transacciones inválidas al DLQ.
+- Resumen final con métricas.
 
-### Fase 1: Diseño del sistema de streaming
+### Modo Kafka (producción)
 
-**Objetivo:** Definir la arquitectura del sistema de streaming y sus componentes.
+Requiere un broker Kafka corriendo en `localhost:9092`.
 
-**Tiempo estimado:** 1 hora
+```bash
+# Terminal 1: Iniciar el pipeline (ingestion + alerting)
+python -m streaming_system.main
 
-**Instrucciones:**
+# Terminal 2: Generar transacciones de prueba
+python -m streaming_system.demo_producer --count 20 --rate 1
 
-- Identifica los componentes clave del sistema de streaming.
-- Define las reglas de negocio para el procesamiento de transacciones.
-- Considera la escalabilidad y la eficiencia del sistema.
+# Generar ráfaga para activar regla de frecuencia
+python -m streaming_system.demo_producer --burst usr_200
+```
 
-**Entregable:** Diagrama de la arquitectura del sistema de streaming y descripción de los componentes.
+### Opciones de línea de comandos
 
-<details>
-<summary>Pistas de conocimiento</summary>
+**main.py:**
+| Argumento | Descripción | Default |
+|-----------|-------------|---------|
+| `--demo` | Ejecutar en modo demo (sin Kafka) | False |
+| `--bootstrap-servers` | Dirección del broker Kafka | localhost:9092 |
 
-- Piensa en cómo manejarás la ingesta de datos en tiempo real.
-- Considera la latencia aceptable para el procesamiento de transacciones.
+**demo_producer.py:**
+| Argumento | Descripción | Default |
+|-----------|-------------|---------|
+| `--count` | Número de transacciones a generar | 20 |
+| `--rate` | Intervalo en segundos entre transacciones | 1.0 |
+| `--burst` | Enviar ráfaga para un user_id (activa regla de frecuencia) | None |
+| `--bootstrap-servers` | Dirección del broker Kafka | localhost:9092 |
 
-</details>
+## Estructura del Proyecto
 
-### Fase 2: Implementación del procesamiento de transacciones
+```
+streaming_system/
+├── ARCHITECTURE.md              # Documentación de arquitectura y decisiones
+├── RESPUESTAS_EVALUACION.md     # Respuestas para dimensiones evaluadas
+├── main.py                      # Orquestador del pipeline (entry point)
+├── demo_producer.py             # Generador de transacciones de prueba
+├── ingestion/
+│   └── ingestion_component.py   # Consumo, validación y DLQ
+├── processing/
+│   └── processing_component.py  # Reglas de fraude y risk_score
+└── alerting/
+    └── alerting_component.py    # Priorización, deduplicación y alertas
+```
 
-**Objetivo:** Implementar el procesamiento de transacciones en tiempo real.
+## Componentes
 
-**Tiempo estimado:** 2 horas
+### 1. Ingestion Component
+- Consume transacciones del topic `transactions`.
+- Valida esquema JSON (campos obligatorios, tipos de dato).
+- Envía mensajes inválidos al Dead Letter Queue (`dlq_transactions`).
+- Commit manual de offsets para garantizar at-least-once delivery.
 
-**Instrucciones:**
+### 2. Processing Component
+- Aplica 5 reglas de detección de fraude:
 
-- Desarrolla el componente que ingiere y procesa las transacciones en tiempo real.
-- Aplica las reglas de negocio definidas en la fase anterior.
-- Maneja los errores y excepciones que puedan ocurrir durante el procesamiento.
+| Regla | Condición | Risk Score |
+|-------|-----------|------------|
+| Monto elevado | amount > $10,000 | +40 |
+| Alta frecuencia | >5 transacciones/minuto del mismo usuario | +30 |
+| Horario inusual | Entre 01:00 y 05:00 | +15 |
+| Ubicación sospechosa | Cambio de país vs última transacción | +35 |
+| Monto redondo alto | Múltiplo de $1,000 y > $5,000 | +10 |
 
-**Entregable:** Componente de procesamiento de transacciones en tiempo real funcionando.
+- Umbral de alerta: risk_score >= 50.
+- Enriquece la transacción con metadata del análisis.
 
-<details>
-<summary>Pistas de conocimiento</summary>
+### 3. Alerting Component
+- Consume del topic `suspicious_transactions`.
+- Deduplicación por `transaction_id` (cache con TTL de 5 minutos).
+- Priorización:
+  - CRITICAL (risk >= 80): Bloquear transacción inmediatamente.
+  - HIGH (risk >= 65): Retener para revisión manual.
+  - MEDIUM (risk >= 50): Monitorear al usuario 24 horas.
 
-- Considera cómo manejarás las transacciones sospechosas de fraude.
-- Piensa en cómo optimizarás el procesamiento para minimizar la latencia.
+## Topics de Kafka
 
-</details>
+| Topic | Descripción | Key |
+|-------|-------------|-----|
+| `transactions` | Transacciones de entrada (datos crudos) | user_id |
+| `suspicious_transactions` | Transacciones sospechosas enriquecidas | user_id |
+| `dlq_transactions` | Mensajes inválidos para análisis posterior | — |
 
-### Fase 3: Generación de alertas en tiempo real
+## Formato de Mensajes
 
-**Objetivo:** Implementar la generación de alertas en tiempo real para transacciones sospechosas de fraude.
+### Transacción de entrada
+```json
+{
+  "transaction_id": "txn_abc123",
+  "user_id": "usr_456",
+  "amount": 15000.00,
+  "currency": "USD",
+  "timestamp": "2024-01-15T02:30:00Z",
+  "merchant_id": "merch_789",
+  "location": {"country": "CO", "city": "Bogotá"},
+  "type": "online"
+}
+```
 
-**Tiempo estimado:** 1 hora
+### Transacción sospechosa (enriquecida)
+```json
+{
+  "transaction_id": "txn_abc123",
+  "user_id": "usr_456",
+  "amount": 15000.00,
+  "currency": "USD",
+  "timestamp": "2024-01-15T02:30:00Z",
+  "merchant_id": "merch_789",
+  "location": {"country": "CO", "city": "Bogotá"},
+  "type": "online",
+  "risk_score": 55,
+  "triggered_rules": ["high_amount", "unusual_hour"],
+  "analyzed_at": "2024-01-15T02:30:01Z",
+  "alert_priority": "MEDIUM"
+}
+```
 
-**Instrucciones:**
+## Decisiones Técnicas Clave
 
-- Desarrolla el componente que genera alertas en tiempo real para transacciones sospechosas de fraude.
-- Integra este componente con el sistema de streaming.
-- Asegura que las alertas sean generadas de manera eficiente y escalable.
-
-**Entregable:** Componente de generación de alertas en tiempo real funcionando.
-
-<details>
-<summary>Pistas de conocimiento</summary>
-
-- Considera cómo manejarás la latencia en la generación de alertas.
-- Piensa en cómo asegurarás que las alertas sean generadas de manera escalable.
-
-</details>
-
-## Dimensiones Evaluadas
-
-- **queEs**: ¿Qué es un sistema de streaming y cuáles son sus componentes clave?
-- **paraQueSirve**: ¿Para qué sirve el procesamiento de datos en streaming en el contexto de una fintech?
-- **comoSeUsa**: ¿Cómo se usa un sistema de streaming para procesar transacciones financieras en tiempo real?
-- **erroresComunes**: ¿Cuáles son los errores comunes al implementar un sistema de streaming y cómo se pueden evitar?
-- **queDecisionesImplica**: ¿Qué decisiones implica el diseño de un sistema de streaming para procesar transacciones financieras en tiempo real?
-
-## Criterios de Evaluacion
-
-- Definir la arquitectura del sistema de streaming y sus componentes.
-- Implementar el procesamiento de transacciones en tiempo real.
-- Generar alertas en tiempo real para transacciones sospechosas de fraude.
-- Asegurar que el sistema sea escalable y eficiente.
-
----
-
-*Reto generado automaticamente por Challenge Generator - Pragma*
+- **Particionamiento por user_id:** Garantiza orden y locality de estado por usuario.
+- **Commit manual de offsets:** At-least-once delivery, no se pierden transacciones.
+- **Producer idempotente:** Evita duplicados ante reintentos de red.
+- **Dead Letter Queue:** Mensajes inválidos no bloquean el pipeline.
+- **Estado en memoria:** Aprovecha particionamiento para evitar coordinación distribuida.
+- **Backpressure control:** `max_poll_records=100` evita saturación del consumidor.

@@ -1,0 +1,8 @@
+# Documentacion generada localmente (no parte del repo original)
+streaming_system/RESPUESTAS_EVALUACION.md
+
+
+# Artefactos de Python
+__pycache__/
+*.py[cod]
+*$py.class
